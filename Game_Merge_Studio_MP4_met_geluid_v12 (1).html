@@ -1,0 +1,1518 @@
+<!doctype html><html lang="en"><head><meta charset=utf8><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#fff;color:#000}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
+<title>Game Merge Studio</title>
+<meta name="claude:search" content="Customizable merge game: upload your own images, drop items, and combine matching items to reach higher levels. Customize the physics and gameplay.">
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Chakra+Petch:wght@600;700&family=Inter:wght@400;500;600&display=swap">
+<style>
+/* Layout: sticky game canvas on the left, control panel on the right; stacked on mobile.
+   A dark neon look (single theme), inspired by the video. */
+:root{
+  color-scheme: dark;
+  --bg:#06080f;
+  --panel:#0d1220;
+  --panel2:#141b31;
+  --line:#232c48;
+  --fg:#e9edf7;
+  --muted:#8a94b0;
+  --accent:#53d8ff;
+  --hot:#ff4fa3;
+  --font-display:'Chakra Petch','Arial Narrow',
+  --font-body:'Inter',system-ui,-apple-system,'Segoe UI',sans-serif;
+}
+*{box-sizing:border-box}
+body{
+  margin:0;background:var(--bg);color:var(--fg);font:14px/1.5 var(--font-body);
+  padding-block:20px 36px;
+  padding-left:max(16px,env(safe-area-inset-left,0px));
+  padding-right:max(16px,env(safe-area-inset-right,0px));
+}
+.app{max-width:1040px;margin:0 auto}
+h1{font:700 clamp(24px,4.5vw,36px)/1.05 var(--font-display);letter-spacing:.03em;text-transform:uppercase;margin:0}
+.sub{color:var(--muted);margin:8px 0 20px;max-width:62ch;text-wrap:pretty}
+.grid{display:grid;gap:20px;grid-template-columns:minmax(0,1fr)}
+@media(min-width:860px){
+  .grid{grid-template-columns:minmax(0,440px) minmax(0,1fr);align-items:start}
+  .stage{position:sticky;top:16px}
+}
+.stage canvas{
+  display:block;width:100%;aspect-ratio:9/16;border-radius:14px;
+  border:1px solid var(--line);background:#05070d;cursor:crosshair;touch-action:manipulation;
+}
+.stage .hint{color:var(--muted);font-size:12.5px;margin:8px 2px 0}
+.panel{display:grid;gap:14px;min-width:0}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:14px 16px;min-width:0}
+.card h2{font:600 12px/1 var(--font-body);letter-spacing:.12em;text-transform:uppercase;color:var(--muted);margin:0 0 12px}
+.q{display:flex;align-items:baseline;justify-content:space-between;gap:12px;flex-wrap:wrap}
+.q p{margin:0;font:600 clamp(18px,3vw,22px)/1.2 var(--font-display)}
+.count{font:700 56px/1 var(--font-display);font-variant-numeric:tabular-nums;color:var(--accent)}
+.stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(110px,1fr));gap:12px}
+.stat span{display:block;color:var(--muted);font-size:12px}
+.stat b{font:600 20px/1.3 var(--font-display);font-variant-numeric:tabular-nums}
+.btns{display:flex;flex-wrap:wrap;gap:8px}
+.btn{font:600 13px/1 var(--font-body);background:var(--panel2);color:var(--fg);border:1px solid var(--line);
+  border-radius:8px;padding:10px 14px;cursor:pointer}
+.btn:hover{border-color:var(--accent)}
+.btn.primary{background:var(--accent);color:#04121a;border-color:transparent}
+.btn:disabled{opacity:.42;cursor:not-allowed}
+.record-status{display:flex;align-items:center;gap:9px;margin:-2px 0 12px;color:var(--muted);font-size:12px}
+.record-status strong{margin-left:auto;color:var(--fg);font:600 16px var(--font-display);font-variant-numeric:tabular-nums}
+.record-dot{width:9px;height:9px;border-radius:50%;background:#68738d;flex:none}
+.record-dot.live{background:#ff4f68;box-shadow:0 0 10px #ff4f68;animation:recordPulse 1s infinite}
+.record-note{color:var(--muted);font-size:11.5px;margin:10px 0 0}
+@keyframes recordPulse{50%{opacity:.35}}
+.btn:focus-visible,input:focus-visible,select:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.ctls{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:14px 22px}
+.heli-picker{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px;margin-top:8px}
+.heli-choice{min-width:0;padding:6px;border:1px solid var(--line);border-radius:9px;background:var(--panel2);display:grid;gap:6px}
+.heli-select{width:100%;min-width:0;padding:0;border:0;background:transparent;color:var(--fg);cursor:pointer;display:grid;justify-items:center;gap:4px;font:600 10px/1.2 var(--font-body);text-align:center}
+.heli-select canvas{display:block;width:100%;height:58px;max-width:120px;object-fit:contain}
+.heli-choice.selected{border-color:var(--accent);box-shadow:0 0 0 1px var(--accent),0 0 14px rgba(83,216,255,.16);background:#17263a}
+.heli-select:focus-visible,.photo-upload:focus-within{outline:2px solid var(--accent);outline-offset:2px}
+.photo-upload{display:block;text-align:center;padding:6px 3px;border:1px solid var(--line);border-radius:6px;background:#202b45;color:var(--fg);font-size:10px;cursor:pointer}
+.photo-upload input{display:none}
+.photo-remove {
+  display: block;
+  width: 100%;
+  padding: 6px 3px;
+  border: 1px solid #713d50;
+  border-radius: 6px;
+  background: #422638;
+  color: #fff;
+  font-size: 10px;
+  cursor: pointer;
+}
+.photo-remove:hover {
+  background: #633047;
+}
+@media(max-width:420px){.heli-picker{grid-template-columns:repeat(2,minmax(0,1fr))}}
+.ctl{display:grid;gap:4px;min-width:0}
+.ctl .row{display:flex;justify-content:space-between;gap:8px}
+.ctl label{color:var(--fg)}
+.ctl output{color:var(--accent);font-variant-numeric:tabular-nums}
+input[type=range]{width:100%;accent-color:var(--accent);margin:0}
+select{background:var(--panel2);color:var(--fg);border:1px solid var(--line);border-radius:8px;padding:8px;font:inherit;width:100%}
+.chk{display:flex;align-items:center;gap:8px;cursor:pointer}
+.chk input{accent-color:var(--accent);width:16px;height:16px;margin:0}
+.checks{display:grid;gap:8px;margin-bottom:14px}
+.legend{display:grid;grid-template-columns:repeat(auto-fill,minmax(112px,1fr));gap:10px}
+.li{background:var(--panel2);border:1px solid var(--line);border-radius:10px;padding:8px;display:grid;justify-items:center;gap:2px;min-width:0}
+.li canvas{width:72px;height:48px}
+.li .n{font-size:12px;color:var(--muted);text-align:center}
+.li .c{font:600 16px/1.2 var(--font-display);font-variant-numeric:tabular-nums}
+.li.top{border-color:var(--hot)}
+@media(prefers-reduced-motion:reduce){*{scroll-behavior:auto}}
+</style>
+
+<div class="app">
+  <header>
+    <h1>Game Merge Studio</h1>
+    <p class="sub">Create your own merge game: upload images from your computer, choose an item, and drop it into the play area. When two matching items touch, they merge into the next level. Adjust the settings and build your own game.</p>
+  </header>
+
+  <div class="grid">
+    <section class="stage">
+      <canvas id="c" aria-label="Customizable merge game"></canvas>
+      <p class="hint"></p>
+    </section>
+
+    <aside class="panel">
+      <div class="card q">
+        <p>Items in play</p>
+        <div class="count" id="count" aria-live="off">0</div>
+      </div>
+
+      <div class="card">
+        <h2>Stats</h2>
+        <div class="stats">
+          <div class="stat"><span>Score</span><b id="score">0</b></div>
+          <div class="stat"><span>Merges</span><b id="merges">0</b></div>
+          <div class="stat"><span>Highest level</span><b id="best">-</b></div>
+          <div class="stat"><span>Tijd</span><b id="time">0:00</b></div>
+        </div>
+      </div>
+
+      <div class="card">
+        <h2>Controls</h2>
+        <div class="btns" style="margin-bottom:14px">
+          <button class="btn primary" id="btnPlay" type="button">Pause</button>
+          <button class="btn" id="btnShake" type="button">Shake</button>
+          <button class="btn" id="btnReset" type="button">Restart</button>
+        </div>
+        <div class="checks">
+          <label class="chk"><input type="checkbox" id="auto" checked> Auto-drop items</label>
+          <label class="chk"><input type="checkbox" id="autoReset" checked> Restart when the jar is full</label>
+        </div>
+        <div class="ctls">
+          <div class="ctl"><div class="row"><label for="interval">Drop interval</label><output id="o-interval"></output></div>
+            <input type="range" id="interval" min="0.2" max="3" step="0.1" value="0.5"></div>
+          <div class="ctl"><div class="row"><label for="speed">Simulation speed</label><output id="o-speed"></output></div>
+            <input type="range" id="speed" min="0.25" max="3" step="0.25" value="1"></div>
+          <div class="ctl"><div class="row"><label for="gravity">Gravity</label><output id="o-gravity"></output></div>
+            <input type="range" id="gravity" min="0.3" max="2" step="0.1" value="0.3"></div>
+          <div class="ctl"><div class="row"><label for="bounce">Bounciness</label><output id="o-bounce"></output></div>
+            <input type="range" id="bounce" min="0" max="1.6" step="0.05" value="0.85"></div>
+          <div class="ctl"><div class="row"><label for="stab">Rotation damping</label><output id="o-stab"></output></div>
+            <input type="range" id="stab" min="0" max="1" step="0.1" value="0.4"></div>
+          <div class="ctl"><div class="row"><label for="neon">Color rotation speed</label><output id="o-neon"></output></div>
+            <input type="range" id="neon" min="0" max="3" step="0.1" value="1"></div>
+          <div class="ctl"><label for="maxStart">Auto-drop up to level</label>
+            <select id="maxStart"></select></div>
+          <div class="ctl" style="grid-column:1/-1">
+            <label>Your custom images</label>
+            <p class="record-note">Upload up to 8 images from your computer. Click an image to select it. It will be used for the items you drop afterward.</p>
+            <div class="heli-picker" id="heliPicker" role="group" aria-label="Choose a custom image"></div>
+          </div>
+        </div>
+      </div>
+
+      <div class="card">
+        <h2>Level sizes, sounds &amp; voice depth</h2>
+        <p class="record-note">Set the size of each level independently. The size change also updates items already in the game. Upload a sound and adjust its pitch for each level. If multiple levels appear almost simultaneously, the highest level's sound gets priority.</p>
+        <div id="levelSoundEditor" class="ctls" style="grid-template-columns:1fr"></div>
+      </div>
+
+      <div class="card" id="recordCard">
+        <h2>Video Recording</h2>
+        <div class="record-status" aria-live="polite">
+          <span class="record-dot" id="recordDot"></span>
+          <span id="recordStatus">Ready to record</span>
+          <strong id="recordTimer">0:00</strong>
+        </div>
+        <div class="btns">
+          <button class="btn primary" id="btnRecordStart" type="button">● Start Recording</button>
+          <button class="btn" id="btnRecordStop" type="button" disabled>■ Stop Recording</button>
+          <button class="btn" id="btnRecordSave" type="button" disabled>↓ Save Recording</button>
+        </div>
+        <div class="btns" style="margin-top:10px">
+          <button class="btn primary" id="btnExportMp4" type="button">↓ Export MP4 (tot level 8 + 4 sec)</button>
+        </div>
+        <p class="record-note" id="mp4ExportStatus" aria-live="polite">De MP4 start bij het begin van een nieuw spel en stopt automatisch 4 seconden nadat level 8 verschijnt. De ingestelde levelgeluiden worden meegenomen.</p>
+        <p class="record-note" id="recordNote">Recordings are automatically saved in this browser. After stopping, you can also download them manually.</p>
+      </div>
+
+    </aside>
+  </div>
+</div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/matter-js/0.19.0/matter.min.js"></script>
+<script>
+(() => {
+  const { Engine, Bodies, Body, Composite, Events } = Matter;
+
+  // ---------- World ----------
+  const W = 540, H = 960, CX = 270, CY = 480, R = 240, NECK = 60, WALL = 40;
+  const SHOULDER_Y = CY - Math.sqrt(R * R - NECK * NECK);
+  const TH0 = Math.asin(NECK / R);
+  const SPAWN_Y = 34;
+  const STEP = 1000 / 60;
+  const VASE_RESTITUTION = 1.12; // springy vase walls
+
+  const TIERS = [
+    { name: 'Level 1', r: 14, hi: '#f6f8fb', lo: '#aab6c6', dark: '#8995a8', stripe: '#d94a4a', glass: '#3b5b82', bx: .55, by: .34, th: .07, win: 0, skid: true },
+    { name: 'Level 2', r: 18, hi: '#ffffff', lo: '#b6c3d4', dark: '#8b98ab', stripe: '#2a7be4', glass: '#2b476e', bx: .62, by: .36, th: .08, win: 0, skid: true },
+    { name: 'Level 3', r: 24, hi: '#5aa6ff', lo: '#1d4aa8', dark: '#173a85', stripe: '#ffffff', glass: '#cfeaff', bx: .64, by: .37, th: .09, win: 0, skid: true, fin: true },
+    { name: 'Level 4', r: 31, hi: '#9a9f6a', lo: '#545a38', dark: '#3f442b', stripe: null, glass: '#a9cbd8', bx: .72, by: .4, th: .11, win: 2, skid: true, fin: true },
+    { name: 'Level 5', r: 40, hi: '#5d6b57', lo: '#2a332a', dark: '#222a22', stripe: null, glass: '#8fb2c2', bx: .8, by: .38, th: .13, win: 3, gear: true, fin: true },
+    { name: 'Level 6', r: 52, hi: '#868c70', lo: '#3d4230', dark: '#2c3022', stripe: null, glass: '#9fc0cc', bx: .82, by: .3, th: .1, win: 0, gear: true, fin: true, wings: true },
+    { name: 'Level 7', r: 68, hi: '#7d8462', lo: '#3d422d', dark: '#2d3122', stripe: null, glass: '#9fc0cc', bx: 1.0, by: .42, th: 0, win: 5, gear: true, tandem: true },
+    { name: 'Level 8', r: 88, hi: '#c18cff', lo: '#633c9c', dark: '#3d245f', stripe: '#f4d7ff', glass: '#d9c4ff', bx: 1.0, by: .42, th: 0, win: 5, gear: true, tandem: true }
+  ];
+  const LAST = TIERS.length - 1;
+  // Keep the original radii so each level can be resized independently.
+  const BASE_TIER_RADII = TIERS.map(tier => tier.r);
+
+  // One optional sound and pitch setting per level.
+  const levelSounds = TIERS.map(() => ({
+  url: null,
+  fileName: '',
+  pitch: 0,
+  buffer: null,
+  loading: null
+}));
+  let audioContext = null;
+
+function getAudioContext() {
+  const AudioContextClass = window.AudioContext || window.webkitAudioContext;
+  if (!AudioContextClass) return null;
+
+  if (!audioContext) {
+    audioContext = new AudioContextClass();
+  }
+
+  return audioContext;
+}
+
+// Enable audio after the first user interaction.
+async function unlockAudio() {
+  const ctx = getAudioContext();
+  if (!ctx) return;
+
+  if (ctx.state !== 'running') {
+    try {
+      await ctx.resume();
+    } catch (e) {
+      console.warn('Audio could not be activated.', e);
+    }
+  }
+}
+
+window.addEventListener('pointerdown', unlockAudio, { once: true });
+window.addEventListener('keydown', unlockAudio, { once: true });
+
+
+let activePlayback = null;
+let activePlaybackTier = -1;
+
+let soundSequence = 0;
+
+function playNextPendingSound() {
+  // No sound queue: interrupted sounds are discarded.
+}
+
+function finishPlayback(playback) {
+  if (activePlayback !== playback) return;
+
+  activePlayback = null;
+  activePlaybackTier = -1;
+  playNextPendingSound();
+}
+
+function startLevelSound(tier) {
+  const sound = levelSounds[tier];
+  if (!sound || !sound.url) {
+    playNextPendingSound();
+    return;
+  }
+
+  const playback = {
+    tier,
+    stop: () => {}
+  };
+
+  activePlayback = playback;
+  activePlaybackTier = tier;
+
+  const ctx = getAudioContext();
+
+  // Fallback for browsers without Web Audio API.
+  if (!ctx) {
+    const audio = new Audio(sound.url);
+    audio.playbackRate = Math.pow(2, sound.pitch / 12);
+
+    playback.stop = () => {
+      audio.pause();
+      audio.currentTime = 0;
+    };
+
+    audio.onended = () => finishPlayback(playback);
+    audio.onerror = () => finishPlayback(playback);
+
+    audio.play().catch(() => finishPlayback(playback));
+    return;
+  }
+
+  async function start() {
+    try {
+      if (ctx.state !== 'running') {
+        finishPlayback(playback);
+        return;
+      }
+
+      if (!sound.buffer) {
+        if (!sound.loading) {
+          sound.loading = fetch(sound.url)
+            .then(response => {
+              if (!response.ok) throw new Error('Sound could not be loaded.');
+              return response.arrayBuffer();
+            })
+            .then(data => ctx.decodeAudioData(data));
+        }
+
+        sound.buffer = await sound.loading;
+        sound.loading = null;
+      }
+
+      // Ignore sounds that were interrupted while loading.
+      if (activePlayback !== playback) return;
+
+      const source = ctx.createBufferSource();
+      source.buffer = sound.buffer;
+      source.playbackRate.value = Math.pow(2, sound.pitch / 12);
+      source.connect(ctx.destination);
+
+      playback.stop = () => {
+        try {
+          source.stop();
+        } catch (e) {}
+      };
+
+      source.onended = () => finishPlayback(playback);
+      source.start();
+
+    } catch (e) {
+      sound.loading = null;
+      console.warn('Level sound could not be played.', e);
+      finishPlayback(playback);
+    }
+  }
+
+  start();
+}
+  function queueLevelSound(tier) {
+  // During frame export, collect sound events against simulation time.
+  // They are rendered offline and muxed into the MP4 after the video frames.
+  if (isFrameExporting) {
+    if (tier <= 0) return;
+    const sound = levelSounds[tier];
+    if (!sound || !sound.url) return;
+    const eventTime = Math.max(0, exportTimelineSeconds);
+    if (eventTime >= exportActiveSoundEndTime) exportActiveSoundTier = -1;
+    if (exportActiveSoundTier >= 0 && tier < exportActiveSoundTier) return;
+    exportActiveSoundTier = tier;
+    const playbackRate = Math.pow(2, sound.pitch / 12);
+    const soundDuration = sound.buffer ? sound.buffer.duration / playbackRate : 0;
+    exportActiveSoundEndTime = eventTime + soundDuration;
+    exportSoundEvents.push({ tier, time: eventTime });
+    return;
+  }
+  // Level 1 never plays a sound.
+  if (tier <= 0) return;
+
+  const sound = levelSounds[tier];
+  if (!sound || !sound.url) return;
+
+  // Ignore lower levels completely.
+  if (activePlayback && tier < activePlaybackTier) return;
+
+  // Stop the current sound immediately.
+  if (activePlayback) {
+    const previous = activePlayback;
+    activePlayback = null;
+    activePlaybackTier = -1;
+    previous.stop();
+  }
+  startLevelSound(tier);
+}
+
+  // ---------- Settings ----------
+  const S = { paused: false, auto: true, autoReset: true, interval: 0.5, speed: 1, gravity: 0.3, bounce: 0.8, stab: 0.4, neon: 1, maxStart: 2, manTier: 'r' };
+
+  // ---------- Physics ----------
+  const engine = Engine.create({ positionIterations: 8, velocityIterations: 6 });
+  const world = engine.world;
+  engine.gravity.y = S.gravity;
+
+  (function buildWalls() {
+    const a0 = -Math.PI / 2 + TH0, a1 = 3 * Math.PI / 2 - TH0, N = 140, step = (a1 - a0) / N;
+    const walls = [];
+    for (let i = 0; i < N; i++) {
+      const ta = a0 + step * (i + 0.5), rr = R + WALL / 2;
+      const len = 2 * (R + WALL) * Math.sin(step / 2) * 1.2;
+      walls.push(Bodies.rectangle(CX + Math.cos(ta) * rr, CY + Math.sin(ta) * rr, len, WALL,
+        { isStatic: true, angle: ta + Math.PI / 2, friction: 0.005, restitution: VASE_RESTITUTION }));
+    }
+    const top = -600, h = SHOULDER_Y - top;
+    walls.push(Bodies.rectangle(CX - NECK - WALL / 2, top + h / 2, WALL, h, { isStatic: true, friction: 0.02 }));
+    walls.push(Bodies.rectangle(CX + NECK + WALL / 2, top + h / 2, WALL, h, { isStatic: true, friction: 0.02 }));
+    Composite.add(world, walls);
+  })();
+
+  let simT = 0, spawnAcc = 0, blocked = 0;
+  const effects = [];
+  const mergePairs = [];
+  const stats = { score: 0, merges: 0, best: -1 };
+
+  const gameItems = () => Composite.allBodies(world).filter(b => b.tier !== undefined);
+
+  function addItem(tier, x, y, vel) {
+    const r = TIERS[tier].r;
+    const b = Bodies.circle(x, y, r * 0.98, {
+      restitution: S.bounce,
+friction: 0.005,
+frictionAir: 0.001, density: 0.0012, slop: 0.02
+    });
+    b.tier = tier; b.born = simT; b.merging = false;
+    b.photoIndex = tier;
+    queueLevelSound(tier);
+    b.face = Math.random() < 0.5 ? -1 : 1;
+    b.phase = Math.random() * 100;
+    if (vel) Body.setVelocity(b, vel);
+    Composite.add(world, b);
+    if (tier > stats.best) stats.best = tier;
+    if (tier === LAST) scheduleRecordingOutro();
+    return b;
+  }
+  function vibrateItems() {
+  Composite.allBodies(world).forEach(b => {
+    if (b.tier === undefined || b.isStatic) return;
+
+    Body.applyForce(b, b.position, {
+      x: (Math.random() - 0.5) * 0.0008,
+      y: (Math.random() - 0.5) * 0.0008
+    });
+  });
+}
+
+  function pickTier(max) {
+    const w = [6, 4, 2, 1].slice(0, max + 1);
+    let t = Math.random() * w.reduce((a, b) => a + b, 0);
+    for (let i = 0; i < w.length; i++) { t -= w[i]; if (t <= 0) return i; }
+    return 0;
+  }
+
+  function dropItem(tier, x) {
+    if (tier === 'r') tier = pickTier(3);
+    const r = TIERS[tier].r, lim = NECK - r - 2;
+    x = Math.max(CX - lim, Math.min(CX + lim, x));
+    const dropped = addItem(tier, x, SPAWN_Y, { x: (Math.random() - 0.5) * 2, y: 4 });
+    
+  }
+
+  function onPairs(e) {
+    for (const p of e.pairs) {
+      const a = p.bodyA, b = p.bodyB;
+      if (a.tier !== undefined && a.tier === b.tier && !a.merging && !b.merging) {
+        a.merging = b.merging = true;
+        mergePairs.push([a, b]);
+      }
+    }
+  }
+  Events.on(engine, 'collisionStart', onPairs);
+  Events.on(engine, 'collisionActive', onPairs);
+
+  function processMerges() {
+    for (const [a, b] of mergePairs) {
+      const mx = (a.position.x + b.position.x) / 2, my = (a.position.y + b.position.y) / 2;
+      const vx = (a.velocity.x + b.velocity.x) / 2, vy = (a.velocity.y + b.velocity.y) / 2;
+      const t = a.tier;
+      Composite.remove(world, a); Composite.remove(world, b);
+      stats.merges++; stats.score += (t + 1) * 10;
+      const big = t === LAST;
+      if (!big) addItem(t + 1, mx, my, { x: vx, y: vy });
+      else stats.score += 400;
+      effects.push({ x: mx, y: my, t: simT, dur: big ? 1100 : 650, r: TIERS[big ? t : t + 1].r, hue: (t * 47 + 190) % 360, rot: Math.random() * 6, big });
+    }
+    mergePairs.length = 0;
+  }
+
+  function resetGame() {
+    gameItems().forEach(b => Composite.remove(world, b));
+    mergePairs.length = 0; effects.length = 0;
+    stats.score = 0; stats.merges = 0; stats.best = -1;
+    simT = 0; spawnAcc = 0; blocked = 0;
+  }
+
+  function step() {
+    Engine.update(engine, STEP);
+    simT += STEP;
+    const hs = gameItems();
+    const st = S.stab;
+    for (const b of hs) {
+      Body.setAngularVelocity(b, b.angularVelocity * (1 - 0.03 * st) - Math.sin(b.angle) * 0.0015 * st);
+    }
+    processMerges();
+
+    if (S.auto) {
+      spawnAcc += STEP;
+      if (spawnAcc >= S.interval * 1000) {
+        const stuck = hs.some(b => b.position.y < 80 && Math.abs(b.velocity.y) < 0.4);
+        if (stuck) {
+          blocked += STEP;
+          // During MP4 export, treat the same sustained top blockage as a full jar
+          // and let the exporter finish its four-second outro instead of resetting.
+          if (blocked > 3000) {
+            if (isFrameExporting) exportJarFull = true;
+            else if (S.autoReset) resetGame();
+          }
+        } else {
+          blocked = 0; spawnAcc = 0;
+          dropItem(pickTier(S.maxStart), CX + (Math.random() - 0.5) * 20);
+        }
+      }
+    }
+  }
+
+  // ---------- Tekenen ----------
+  const cv = document.getElementById('c');
+  const ctx = cv.getContext('2d');
+  // Vaste verticale uitvoerresolutie voor TikTok/Reels: 1080 x 1920 (9:16).
+  // CSS scales the canvas to fit the screen; recordings always retain Full HD portrait resolution.
+  let scale = 2;
+  function resize() {
+    if (cv.width !== 1080 || cv.height !== 1920) {
+      cv.width = 1080;
+      cv.height = 1920;
+    }
+    scale = 2;
+  }
+  new ResizeObserver(resize).observe(cv);
+  resize();
+
+  const stars = Array.from({ length: 110 }, () => ({ x: Math.random() * W, y: Math.random() * H, r: Math.random() * 1.1 + 0.3, p: Math.random() * 6.28, s: Math.random() * 2 + 0.5 }));
+
+  function rr(c, x, y, w, h, r) {
+    if (c.roundRect) c.roundRect(x, y, w, h, r);
+    else c.rect(x, y, w, h);
+  }
+
+  function drawMergeItem(c, tier, size, t) {
+    const palette = [
+      ['#69e7ff', '#1762a5'], ['#8dffcf', '#16866d'],
+      ['#d4a0ff', '#7042bd'], ['#ffcf70', '#b95d26'],
+      ['#ff8db7', '#a82e68'], ['#a8b8ff', '#394eb0'],
+      ['#f5f5ff', '#7470c9'], ['#e9a7ff', '#8539a8']
+    ];
+    const [light, dark] = palette[tier % palette.length];
+    c.save();
+    const r = size * 0.88;
+    const g = c.createRadialGradient(-r * 0.35, -r * 0.42, r * 0.08, 0, 0, r * 1.25);
+    g.addColorStop(0, '#ffffff'); g.addColorStop(0.22, light); g.addColorStop(1, dark);
+    c.shadowColor = light; c.shadowBlur = 8 + tier * 1.2;
+    c.fillStyle = g; c.beginPath(); c.arc(0, 0, r, 0, Math.PI * 2); c.fill();
+    c.shadowBlur = 0; c.strokeStyle = 'rgba(255,255,255,.72)';
+    c.lineWidth = Math.max(1.5, size * 0.07); c.stroke();
+    c.fillStyle = 'rgba(8,12,30,.72)'; c.beginPath(); c.arc(0, 0, r * 0.43, 0, Math.PI * 2); c.fill();
+    c.fillStyle = '#ffffff'; c.font = `800 ${Math.max(10, size * 0.72)}px system-ui, sans-serif`;
+    c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText(String(tier + 1), 0, 1);
+    c.restore();
+  }
+
+  function stagePath(p) {
+    p.moveTo(CX - NECK, -20);
+    p.lineTo(CX - NECK, SHOULDER_Y);
+    p.arc(CX, CY, R, -Math.PI / 2 - TH0, -5 * Math.PI / 2 + TH0, true);
+    p.lineTo(CX + NECK, -20);
+  }
+
+  let dropX = CX, pointerIn = false;
+  function render(now) {
+    const c = ctx;
+    c.setTransform(scale, 0, 0, scale, 0, 0);
+    // achtergrond
+    c.fillStyle = '#070a14'; c.fillRect(0, 0, W, H);
+    // Sterrenhemel buiten de vaas
+c.save();
+
+const outside = new Path2D();
+outside.rect(0, 0, W, H);
+
+const vase = new Path2D();
+stagePath(vase);
+vase.closePath();
+
+outside.addPath(vase);
+
+
+// Sterren met zachte gloed en langzame draaiende beweging
+const centerX = W / 2;
+const centerY = H / 2;
+const rotation = now * 0.000025;
+
+for (let i = 0; i < 180; i++) {
+  const baseX = (i * 137.5) % W;
+  const baseY = (i * 83.7) % H;
+
+  const dx = baseX - centerX;
+  const dy = baseY - centerY;
+
+  const angle = rotation * (i % 2 === 0 ? 1 : -1);
+  const x = centerX + dx * Math.cos(angle) - dy * Math.sin(angle);
+  const y = centerY + dx * Math.sin(angle) + dy * Math.cos(angle);
+
+  if (ctx.isPointInPath(vase, x, y)) continue;
+
+  const twinkle = 0.5 + 0.5 * Math.sin(now * 0.0015 + i);
+  const radius = i % 9 === 0 ? 2.2 : 1.1;
+  const glow = 8 + twinkle * 12;
+
+  c.save();
+  c.globalAlpha = 0.45 + twinkle * 0.55;
+  c.shadowColor = '#b9d8ff';
+  c.shadowBlur = glow;
+  c.fillStyle = '#ffffff';
+
+  c.beginPath();
+  c.arc(x, y, radius, 0, Math.PI * 2);
+  c.fill();
+
+  c.restore();
+}
+
+c.restore();
+
+
+c.restore();
+    let g = c.createRadialGradient(470, 90, 10, 470, 90, 320); g.addColorStop(0, 'rgba(120,70,170,.38)'); g.addColorStop(1, 'rgba(120,70,170,0)');
+    c.fillStyle = g; c.fillRect(0, 0, W, H);
+    g = c.createRadialGradient(60, 160, 10, 60, 160, 300); g.addColorStop(0, 'rgba(60,90,170,.30)'); g.addColorStop(1, 'rgba(60,90,170,0)');
+    c.fillStyle = g; c.fillRect(0, 0, W, H);
+    // Extra lichteffecten onderaan links en rechts
+// De witte hoekwolken zijn tijdens MP4-export 30% zachter.
+const whiteCloudOpacity = isFrameExporting ? 0.084 : 0.12;
+g = c.createRadialGradient(60, 850, 10, 60, 850, 300);
+g.addColorStop(0, `rgba(255,255,255,${whiteCloudOpacity})`);
+g.addColorStop(1, 'rgba(255,255,255,0)');
+c.fillStyle = g;
+c.fillRect(0, 0, W, H);
+
+g = c.createRadialGradient(470, 850, 10, 470, 850, 300);
+g.addColorStop(0, `rgba(255,255,255,${whiteCloudOpacity})`);
+g.addColorStop(1, 'rgba(255,255,255,0)');
+c.fillStyle = g;
+c.fillRect(0, 0, W, H);
+    for (const s of stars) {
+      c.fillStyle = `rgba(255,255,255,${0.25 + 0.45 * (0.5 + 0.5 * Math.sin(now * 0.001 * s.s + s.p))})`;
+      c.beginPath(); c.arc(s.x, s.y, s.r, 0, 6.3); c.fill();
+    }
+
+    // inside of the jar
+    const path = new Path2D(); stagePath(path); path.closePath();
+    c.fillStyle = 'rgba(8,12,26,.55)'; c.fill(path);
+
+    // game items
+    const hs = gameItems();
+    for (const b of hs) {
+      const T = TIERS[b.tier];
+      const age = simT - b.born;
+      const pop = 1 - 0.35 * Math.exp(-age / 140);
+      c.save(); c.translate(b.position.x, b.position.y); c.rotate(b.angle);
+      const customImage = uploadedHeliPhotos[b.photoIndex] || uploadedHeliPhotos[b.tier];
+      if (customImage && customImage.complete && customImage.naturalWidth) drawMergeImage(c, customImage, T.r * pop * 1.18);
+      else drawMergeItem(c, b.tier, T.r * pop * 1.18, simT);
+      c.restore();
+    }
+    
+
+    // effecten
+    for (let i = effects.length - 1; i >= 0; i--) {
+      const e = effects[i], age = (simT - e.t) / e.dur;
+      if (age >= 1) { effects.splice(i, 1); continue; }
+      const a = 1 - age;
+      const fg = c.createRadialGradient(e.x, e.y, 0, e.x, e.y, e.r * 1.8);
+      fg.addColorStop(0, `hsla(${e.hue},100%,80%,${0.35 * a})`); fg.addColorStop(1, `hsla(${e.hue},100%,70%,0)`);
+      c.fillStyle = fg; c.beginPath(); c.arc(e.x, e.y, e.r * 1.8, 0, 6.3); c.fill();
+      const n = e.big ? 28 : 16;
+      for (let k = 0; k < n; k++) {
+        const ang = k / n * 6.283 + e.rot, rad = e.r * (1.0 + age * (e.big ? 1.6 : 0.9)) + 4;
+        c.fillStyle = `hsla(${e.hue + k * 4},100%,85%,${a})`;
+        c.beginPath(); c.arc(e.x + Math.cos(ang) * rad, e.y + Math.sin(ang) * rad, (e.big ? 2.4 : 1.7) * a + 0.4, 0, 6.3); c.fill();
+      }
+    }
+
+    // neon rand
+    const hue0 = (now * 0.03 * S.neon) % 360;
+    const grad = c.createConicGradient(-Math.PI / 2 + hue0 * Math.PI / 180 * 0, CX, CY);
+    const K = 12;
+    for (let i = 0; i <= K; i++) grad.addColorStop(i / K, `hsl(${(hue0 + (i % K) * 360 / K) % 360},100%,58%)`);
+    c.save();
+    c.lineJoin = 'round'; c.lineCap = 'round';
+    c.strokeStyle = grad;
+    c.shadowColor = `hsl(${hue0 + 180},100%,60%)`; c.shadowBlur = isFrameExporting ? 22 * 0.55 : 22;
+    const p2 = new Path2D(); stagePath(p2);
+    c.globalAlpha = 0.28; c.lineWidth = 18; c.stroke(p2);
+    c.globalAlpha = 0.65; c.lineWidth = 9; c.stroke(p2);
+    c.shadowBlur = 0; c.globalAlpha = 1; c.lineWidth = 4.5; c.stroke(p2);
+    c.strokeStyle = 'rgba(255,255,255,.55)'; c.lineWidth = 1.4; c.stroke(p2);
+    c.restore();
+  }
+
+  // ---------- UI ----------
+  const $ = id => document.getElementById(id);
+  const fmt = {
+    interval: v => (+v).toFixed(1) + ' s', speed: v => (+v) + '×', gravity: v => (+v).toFixed(1) + '×',
+    bounce: v => (+v).toFixed(2), stab: v => Math.round(v * 100) + '%', neon: v => (+v).toFixed(1) + '×'
+  };
+  function bindRange(id, onChange) {
+    const el = $(id), out = $('o-' + id);
+    const apply = () => { S[id] = +el.value; out.textContent = fmt[id](el.value); if (onChange) onChange(S[id]); };
+    el.addEventListener('input', apply); apply();
+  }
+  bindRange('interval'); bindRange('speed'); bindRange('neon'); bindRange('stab');
+  bindRange('gravity', v => { engine.gravity.y = v; });
+  bindRange('bounce', v => { Composite.allBodies(world).forEach(b => { if (b.tier !== undefined) b.restitution = v; }); });
+
+  const maxStart = $('maxStart');
+  for (let i = 0; i <= LAST; i++) maxStart.add(new Option(TIERS[i].name, i));
+  maxStart.value = String(S.maxStart);
+  maxStart.addEventListener('change', () => { S.maxStart = +maxStart.value; });
+
+  // Per-level size, sound uploads and pitch controls.
+  const levelSoundEditor = $('levelSoundEditor');
+  function setTierSize(tierIndex, sizeFactor) {
+    const tier = TIERS[tierIndex];
+    const oldRadius = tier.r;
+    const newRadius = BASE_TIER_RADII[tierIndex] * sizeFactor;
+    if (Math.abs(newRadius - oldRadius) < 0.001) return;
+    tier.r = newRadius;
+    // Resize existing physics bodies as well as future spawns.
+    gameItems().forEach(body => {
+      if (body.tier === tierIndex) {
+        const factor = newRadius / oldRadius;
+        Body.scale(body, factor, factor);
+      }
+    });
+  }
+  for (let i = 0; i < TIERS.length; i++) {
+    const row = document.createElement('div');
+    row.className = 'ctl';
+    row.style.cssText = 'border:1px solid var(--line);border-radius:10px;padding:10px;min-width:0';
+
+    const heading = document.createElement('div');
+    heading.className = 'row';
+    heading.style.marginBottom = '8px';
+    const title = document.createElement('label');
+    title.textContent = TIERS[i].name;
+    const status = document.createElement('output');
+    status.textContent = 'No sound';
+    heading.append(title, status);
+
+    let uploadLabel = null;
+
+if (i !== 0) {
+  uploadLabel = document.createElement('label');
+  uploadLabel.className = 'photo-upload';
+  uploadLabel.textContent = 'Choose sound';
+}
+
+const file = document.createElement('input');
+file.type = 'file';
+file.accept = 'audio/*';
+file.setAttribute('aria-label', 'Upload sound for ' + TIERS[i].name);
+
+if (uploadLabel) {
+  uploadLabel.append(file);
+}
+    file.addEventListener('change', () => {
+      const chosen = file.files && file.files[0];
+      if (!chosen) return;
+      if (levelSounds[i].url) URL.revokeObjectURL(levelSounds[i].url);
+      levelSounds[i].url = URL.createObjectURL(chosen);
+levelSounds[i].fileName = chosen.name;
+levelSounds[i].buffer = null;
+levelSounds[i].loading = null;
+      status.textContent = chosen.name.length > 24 ? chosen.name.slice(0, 21) + '…' : chosen.name;
+    });
+    const removeSound = document.createElement('button');
+removeSound.type = 'button';
+removeSound.textContent = 'Delete sound';
+removeSound.className = 'photo-remove';
+
+removeSound.addEventListener('click', () => {
+  if (levelSounds[i].url) {
+    URL.revokeObjectURL(levelSounds[i].url);
+  }
+
+  levelSounds[i].url = null;
+  levelSounds[i].fileName = '';
+  file.value = '';
+  status.textContent = 'No sound';
+});
+
+    const sizeRow = document.createElement('div');
+sizeRow.className = 'row';
+sizeRow.style.marginTop = '10px';
+
+const sizeLabel = document.createElement('label');
+sizeLabel.textContent = 'Object size';
+sizeLabel.htmlFor = 'tier-size-' + i;
+
+const sizeValue = document.createElement('output');
+sizeValue.textContent = '100%';
+
+const size = document.createElement('input');
+size.type = 'range';
+size.id = 'tier-size-' + i;
+size.min = '50';
+size.max = '200';
+size.step = '5';
+size.value = '100';
+
+size.setAttribute('aria-label', 'Object size for ' + TIERS[i].name);
+
+size.addEventListener('input', () => {
+  const percent = Number(size.value);
+  sizeValue.textContent = percent + '%';
+  setTierSize(i, percent / 100);
+});
+
+sizeRow.append(sizeLabel, sizeValue, size);
+    const pitchRow = document.createElement('div');
+    pitchRow.className = 'row';
+    pitchRow.style.marginTop = '10px';
+    const pitchLabel = document.createElement('label');
+    pitchLabel.textContent = 'Voice depth';
+    const pitchValue = document.createElement('output');
+    pitchValue.textContent = 'Original';
+    pitchRow.append(pitchLabel, pitchValue);
+
+    const pitch = document.createElement('input');
+    pitch.type = 'range';
+    pitch.min = '-12';
+    pitch.max = '12';
+    pitch.step = '1';
+    pitch.value = '0';
+    pitch.setAttribute('aria-label', 'Voice depth for ' + TIERS[i].name);
+    pitch.addEventListener('input', () => {
+      levelSounds[i].pitch = Number(pitch.value);
+      const n = levelSounds[i].pitch;
+      pitchValue.textContent = n === 0 ? 'Original' : (n < 0 ? 'Deeper ' : 'Higher ') + Math.abs(n) + ' semitones';
+    });
+
+   if (i === 0) {
+  row.append(heading, sizeRow);
+} else {
+  row.append(heading, uploadLabel, removeSound, sizeRow, pitchRow, pitch);
+}
+    levelSoundEditor.append(row);
+  }
+
+  // Manually choose from all eight items.
+  const heliPicker = $('heliPicker');
+  const heliChoices = [];
+  const uploadedHeliPhotos = Array(8).fill(null);
+  let selectedPhotoIndex = 0;
+  function paintSavedPhotoThumb(index, img) {
+    const card = heliPicker.children[index];
+    if (!card) return;
+    const preview = card.querySelector('canvas');
+    const pctx = preview.getContext('2d');
+    pctx.clearRect(0, 0, 180, 100); pctx.fillStyle = '#0a1020'; pctx.fillRect(0, 0, 180, 100);
+    const ratio = Math.min(164 / img.width, 84 / img.height);
+    const w = img.width * ratio, h = img.height * ratio;
+    pctx.drawImage(img, (180 - w) / 2, (100 - h) / 2, w, h);
+    card.querySelector('.photo-name').textContent = 'Image ' + (index + 1);
+  }
+  try {
+    const savedPhotos = JSON.parse(localStorage.getItem('game-merge-custom-photos') || localStorage.getItem('heli-merge-custom-photos') || '[]');
+    savedPhotos.slice(0, 8).forEach((src, i) => {
+      if (!src) return;
+      const img = new Image();
+      img.onload = () => { uploadedHeliPhotos[i] = img; paintSavedPhotoThumb(i, img); };
+      img.src = src;
+    });
+  } catch (e) { console.warn("Saved images could not be loaded.", e); }
+
+  function selectPhoto(index) {
+  selectedPhotoIndex = index;
+
+  heliChoices.forEach(({card, index: choice}) => {
+    const selected = choice === index;
+    card.classList.toggle('selected', selected);
+    card.querySelector('.heli-select').setAttribute('aria-pressed', String(selected));
+  });
+}
+
+  function savePhotoSlots() {
+    const saved = uploadedHeliPhotos.map(img => img ? img.src : null);
+    try { localStorage.setItem('game-merge-custom-photos', JSON.stringify(saved)); }
+    catch (e) { recordNote.textContent = 'Image selected, but it could not be saved in this browser. The image will remain available while this page is open.'; }
+  }
+
+  for (let i = 0; i < 8; i++) {
+    const card = document.createElement('div'); card.className = 'heli-choice';
+    const select = document.createElement('button'); select.type = 'button'; select.className = 'heli-select';
+    select.setAttribute('aria-label', 'Select image ' + (i + 1)); select.setAttribute('aria-pressed', 'false');
+    const preview = document.createElement('canvas'); preview.width = 180; preview.height = 100;
+    const pctx = preview.getContext('2d');
+    pctx.fillStyle = '#0a1020'; pctx.fillRect(0, 0, 180, 100);
+    pctx.fillStyle = '#8a94b0'; pctx.font = '12px sans-serif'; pctx.textAlign = 'center';
+    pctx.fillText('Upload image', 90, 54);
+    const name = document.createElement('span'); name.className = 'photo-name'; name.textContent = 'Image ' + (i + 1);
+    select.append(preview, name);
+    select.addEventListener('click', () => selectPhoto(i));
+
+    const uploadLabel = document.createElement('label'); uploadLabel.className = 'photo-upload';
+    uploadLabel.textContent = 'Choose image';
+    const fileInput = document.createElement('input'); fileInput.type = 'file'; fileInput.accept = 'image/*';
+    fileInput.setAttribute('aria-label', 'Choose an image for slot ' + (i + 1));
+    fileInput.addEventListener('change', () => {
+      const file = fileInput.files && fileInput.files[0]; if (!file) return;
+      const reader = new FileReader();
+      reader.onload = () => {
+        const img = new Image();
+        img.onload = () => {
+          uploadedHeliPhotos[i] = img;
+          paintSavedPhotoThumb(i, img);
+          name.textContent = file.name.length > 18 ? file.name.slice(0, 15) + '…' : file.name;
+          savePhotoSlots();
+          selectPhoto(i);
+        };
+        img.src = reader.result;
+      };
+      reader.readAsDataURL(file);
+    });
+    uploadLabel.append(fileInput);
+    const removeButton = document.createElement('button');
+removeButton.type = 'button';
+removeButton.className = 'photo-remove';
+removeButton.textContent = 'Delete Image';
+
+removeButton.addEventListener('click', () => {
+  // Afbeelding uit het geheugen verwijderen
+  uploadedHeliPhotos[i] = null;
+
+  // Bestandskeuze leegmaken
+  fileInput.value = '';
+
+  // Voorbeeld terugzetten
+  pctx.clearRect(0, 0, 180, 100);
+  pctx.fillStyle = '#0a1020';
+  pctx.fillRect(0, 0, 180, 100);
+  pctx.fillStyle = '#8a94b0';
+  pctx.font = '12px sans-serif';
+  pctx.textAlign = 'center';
+  pctx.fillText('Upload image', 90, 54);
+
+  // Naam herstellen
+  name.textContent = 'Image ' + (i + 1);
+
+  // Verwijdering opslaan
+  savePhotoSlots();
+});
+    card.append(select, uploadLabel, removeButton);
+    heliPicker.append(card); heliChoices.push({card, index: i});
+  }
+  selectPhoto(0);
+
+  function drawMergeImage(c, img, size) {
+    const maxW = size * 2.75, maxH = size * 1.75;
+    const ratio = Math.min(maxW / img.width, maxH / img.height);
+    const w = img.width * ratio, h = img.height * ratio;
+    c.drawImage(img, -w / 2, -h / 2, w, h);
+  }
+
+  // ---------- Video recording ----------
+  const recordStart = $('btnRecordStart'), recordStop = $('btnRecordStop'), recordSave = $('btnRecordSave');
+  const recordStatus = $('recordStatus'), recordTimer = $('recordTimer'), recordDot = $('recordDot'), recordNote = $('recordNote');
+  let mediaRecorder = null, recordingChunks = [], recordingBlob = null, recordingStartedAt = 0, recordClock = 0, recordClockHandle = null;
+  let isFrameExporting = false;
+  let exportJarFull = false;
+  let exportSoundEvents = [];
+  let exportActiveSoundTier = -1;
+  let exportActiveSoundEndTime = 0;
+  let exportStartSimT = 0;
+  let exportTimelineSeconds = 0;
+  let level8ClearTimer = null, level8StopTimer = null, level8OutroStarted = false;
+
+  // Preserve the live game while the offline MP4 renderer advances a separate timeline.
+  function captureLiveGameState() {
+    const bodies = gameItems().map(body => ({
+      body,
+      position: { x: body.position.x, y: body.position.y },
+      positionPrev: { x: body.positionPrev.x, y: body.positionPrev.y },
+      velocity: { x: body.velocity.x, y: body.velocity.y },
+      force: { x: body.force.x, y: body.force.y },
+      angle: body.angle,
+      anglePrev: body.anglePrev,
+      angularVelocity: body.angularVelocity,
+      torque: body.torque,
+      speed: body.speed,
+      angularSpeed: body.angularSpeed,
+      motion: body.motion,
+      isSleeping: body.isSleeping,
+      sleepCounter: body.sleepCounter,
+      deltaTime: body.deltaTime,
+      tier: body.tier,
+      born: body.born,
+      merging: body.merging
+    }));
+    return {
+      bodies,
+      simT, spawnAcc, blocked,
+      stats: { ...stats },
+      effects: effects.map(effect => ({ ...effect })),
+      mergePairs: mergePairs.map(pair => pair.slice()),
+      engineTimestamp: engine.timing.timestamp,
+      engineLastDelta: engine.timing.lastDelta
+    };
+  }
+
+  function restoreLiveGameState(snapshot) {
+    // Remove every export-created item, then put the original body objects back.
+    gameItems().forEach(body => Composite.remove(world, body));
+    for (const saved of snapshot.bodies) {
+      const body = saved.body;
+      Composite.add(world, body);
+      Body.setPosition(body, saved.position);
+      Body.setAngle(body, saved.angle);
+      Body.setVelocity(body, saved.velocity);
+      Body.setAngularVelocity(body, saved.angularVelocity);
+      body.positionPrev.x = saved.positionPrev.x;
+      body.positionPrev.y = saved.positionPrev.y;
+      body.anglePrev = saved.anglePrev;
+      body.force.x = saved.force.x;
+      body.force.y = saved.force.y;
+      body.torque = saved.torque;
+      body.speed = saved.speed;
+      body.angularSpeed = saved.angularSpeed;
+      body.motion = saved.motion;
+      body.isSleeping = saved.isSleeping;
+      body.sleepCounter = saved.sleepCounter;
+      body.deltaTime = saved.deltaTime;
+      body.tier = saved.tier;
+      body.born = saved.born;
+      body.merging = saved.merging;
+    }
+    // Contacts from the temporary export timeline must not leak into the live game.
+    Engine.clear(engine);
+    engine.timing.timestamp = snapshot.engineTimestamp;
+    engine.timing.lastDelta = snapshot.engineLastDelta;
+    simT = snapshot.simT;
+    spawnAcc = snapshot.spawnAcc;
+    blocked = snapshot.blocked;
+    Object.assign(stats, snapshot.stats);
+    effects.length = 0;
+    effects.push(...snapshot.effects.map(effect => ({ ...effect })));
+    mergePairs.length = 0;
+    mergePairs.push(...snapshot.mergePairs.map(pair => pair.slice()));
+  }
+
+  function clearLevel8OutroTimers() {
+    clearTimeout(level8ClearTimer); clearTimeout(level8StopTimer);
+    level8ClearTimer = null; level8StopTimer = null;
+    level8OutroStarted = false;
+  }
+
+  function stopRecordingNow() {
+    if (mediaRecorder && mediaRecorder.state !== 'inactive') {
+      clearInterval(recordClockHandle);
+      updateRecordClock();
+      mediaRecorder.stop();
+      setRecordingUI(false);
+      recordStatus.textContent = 'Processing video...';
+    }
+  }
+
+ function scheduleRecordingOutro() {
+  if (!mediaRecorder || mediaRecorder.state !== 'recording' || level8OutroStarted) return;
+
+  level8OutroStarted = true;
+  recordNote.textContent = 'Level 8 bereikt! De animatie en opname eindigen over 4 seconden.';
+
+  level8ClearTimer = setTimeout(() => {
+    gameItems().forEach(b => Composite.remove(world, b));
+    mergePairs.length = 0;
+    effects.length = 0;
+
+    level8ClearTimer = null;
+    stopRecordingNow();
+  }, 4000);
+}
+
+  const RECORD_DB = 'heli-merge-recordings', RECORD_STORE = 'videos', RECORD_KEY = 'latest';
+
+  function openRecordingDB() {
+    return new Promise((resolve, reject) => {
+      if (!('indexedDB' in window)) return reject(new Error('Local storage is not available.'));
+      const req = indexedDB.open(RECORD_DB, 1);
+      req.onupgradeneeded = () => { if (!req.result.objectStoreNames.contains(RECORD_STORE)) req.result.createObjectStore(RECORD_STORE); };
+      req.onsuccess = () => resolve(req.result);
+      req.onerror = () => reject(req.error || new Error('Could not open the database.'));
+    });
+  }
+  async function storeRecording(blob) {
+    const db = await openRecordingDB();
+    try {
+      await new Promise((resolve, reject) => {
+        const tx = db.transaction(RECORD_STORE, 'readwrite');
+        tx.objectStore(RECORD_STORE).put({ blob, savedAt: Date.now(), type: blob.type }, RECORD_KEY);
+        tx.oncomplete = resolve; tx.onerror = () => reject(tx.error); tx.onabort = () => reject(tx.error);
+      });
+    } finally { db.close(); }
+  }
+  async function loadRecording() {
+    try {
+      const db = await openRecordingDB();
+      const item = await new Promise((resolve, reject) => {
+        const req = db.transaction(RECORD_STORE, 'readonly').objectStore(RECORD_STORE).get(RECORD_KEY);
+        req.onsuccess = () => resolve(req.result || null); req.onerror = () => reject(req.error);
+      });
+      db.close();
+      if (item && item.blob) { recordingBlob = item.blob; recordSave.disabled = false; recordStatus.textContent = 'Previous recording available'; recordNote.textContent = 'Your latest recording was automatically saved in this browser.'; }
+    } catch (_) { /* Recording storage is only used when a video is available. */ }
+  }
+  function formatRecordTime(ms) {
+    const sec = Math.floor(ms / 1000);
+    return Math.floor(sec / 60) + ':' + String(sec % 60).padStart(2, '0');
+  }
+  function updateRecordClock() { recordTimer.textContent = formatRecordTime(Date.now() - recordingStartedAt); }
+  function setRecordingUI(active) {
+    recordStart.disabled = active; recordStop.disabled = !active;
+    recordDot.classList.toggle('live', active);
+    if (active) { recordStatus.textContent = 'Recording'; recordNote.textContent = 'The simulation is now being recorded as a video.'; }
+  }
+  recordStart.addEventListener('click', () => {
+    if (!cv.captureStream || !window.MediaRecorder) { recordStatus.textContent = 'Video recording is not supported'; recordNote.textContent = 'Use a recent version of Chrome, Edge, or Firefox.'; return; }
+    try {
+      clearLevel8OutroTimers();
+resetGame();
+setPaused(false);
+S.auto = true;
+$('auto').checked = true;
+
+      const stream = cv.captureStream(30);
+      const mime = [
+  'video/mp4;codecs=avc1.424028,mp4a.40.2',
+  'video/mp4',
+  'video/webm;codecs=vp9',
+  'video/webm;codecs=vp8',
+  'video/webm'
+].find(t => MediaRecorder.isTypeSupported(t));
+      mediaRecorder = new MediaRecorder(stream, mime ? { mimeType: mime } : undefined);
+      recordingChunks = [];
+      clearLevel8OutroTimers();
+      mediaRecorder.ondataavailable = e => { if (e.data && e.data.size) recordingChunks.push(e.data); };
+      mediaRecorder.onerror = () => { recordStatus.textContent = 'Recording error'; recordNote.textContent = 'The browser could not record the video.'; setRecordingUI(false); stream.getTracks().forEach(t => t.stop()); };
+      mediaRecorder.onstop = async () => {
+        stream.getTracks().forEach(t => t.stop());
+        recordingBlob = new Blob(recordingChunks, { type: mediaRecorder.mimeType || 'video/webm' });
+        recordingChunks = [];
+        if (!recordingBlob.size) { recordStatus.textContent = 'Empty recording'; recordNote.textContent = 'No video data was received. Please try again.'; return; }
+        recordSave.disabled = false;
+        try { await storeRecording(recordingBlob); recordStatus.textContent = 'Recording saved automatically'; recordNote.textContent = 'Your video is safely stored in this browser. Click Save Recording to download it.'; }
+        catch (_) { recordStatus.textContent = 'Recording ready'; recordNote.textContent = 'The recording is temporarily available. Download it now using Save Recording.'; }
+      };
+      mediaRecorder.start(250); recordingStartedAt = Date.now(); updateRecordClock();
+      clearInterval(recordClockHandle); recordClockHandle = setInterval(updateRecordClock, 250);
+      setRecordingUI(true);
+      if (gameItems().some(b => b.tier === LAST)) scheduleRecordingOutro();
+    } catch (err) { recordStatus.textContent = 'Failed to start recording'; recordNote.textContent = err.message || 'Your browser could not start the recording.'; }
+  });
+  recordStop.addEventListener('click', () => {
+    clearLevel8OutroTimers();
+    stopRecordingNow();
+  });
+  recordSave.addEventListener('click', () => {
+    if (!recordingBlob) return;
+    const url = URL.createObjectURL(recordingBlob);
+    const extension = recordingBlob.type.toLowerCase().includes('mp4') ? 'mp4' : 'webm';
+
+const a = document.createElement('a');
+a.href = url;
+a.download = 'game-merge-recording-' +
+  new Date().toISOString().replace(/[:.]/g, '-') +
+  '.' + extension;
+    document.body.appendChild(a); a.click(); a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 60000);
+  });
+
+  // Decode uploaded level sounds before simulation, then render them offline
+  // so audio timing and pitch stay aligned with the exported simulation.
+  async function preloadExportSounds() {
+    const configured = levelSounds.map((sound, tier) => ({ sound, tier })).filter(x => x.sound.url);
+    if (!configured.length) return false;
+    const audioCtx = getAudioContext();
+    if (!audioCtx) throw new Error('Web Audio wordt niet ondersteund; de levelgeluiden kunnen niet in de MP4 worden gezet.');
+    for (const { sound } of configured) {
+      if (!sound.buffer) {
+        if (!sound.loading) {
+          sound.loading = fetch(sound.url)
+            .then(response => { if (!response.ok) throw new Error('Een levelgeluid kon niet worden geladen.'); return response.arrayBuffer(); })
+            .then(data => audioCtx.decodeAudioData(data));
+        }
+        try { sound.buffer = await sound.loading; }
+        finally { sound.loading = null; }
+      }
+    }
+    return true;
+  }
+
+  async function renderExportAudio(durationSeconds, sampleRate) {
+    const OfflineContext = window.OfflineAudioContext || window.webkitOfflineAudioContext;
+    if (!OfflineContext) throw new Error('Offline audio-rendering wordt niet ondersteund in deze browser.');
+    const frameCount = Math.ceil(durationSeconds * sampleRate);
+    const offline = new OfflineContext(2, frameCount, sampleRate);
+    let previousSource = null;
+    for (const event of exportSoundEvents) {
+      const sound = levelSounds[event.tier];
+      if (!sound || !sound.buffer) continue;
+      const at = Math.min(durationSeconds, Math.max(0, event.time));
+      if (at >= durationSeconds) continue;
+      if (previousSource) {
+        try { previousSource.stop(at); } catch (_) {}
+      }
+      const source = offline.createBufferSource();
+      source.buffer = sound.buffer;
+      source.playbackRate.value = Math.pow(2, sound.pitch / 12);
+      source.connect(offline.destination);
+      source.start(at);
+      previousSource = source;
+    }
+    return await offline.startRendering();
+  }
+
+  async function encodeExportAudio(audioBuffer, muxer, durationSeconds) {
+    if (!('AudioEncoder' in window) || !('AudioData' in window)) {
+      throw new Error('Deze browser ondersteunt geen AAC-audio-encoder. Gebruik een recente Chrome- of Edge-versie.');
+    }
+    const sampleRate = audioBuffer.sampleRate;
+    const channels = 2;
+    const config = { codec: 'mp4a.40.2', sampleRate, numberOfChannels: channels, bitrate: 128000 };
+    const support = await AudioEncoder.isConfigSupported(config);
+    if (!support.supported) throw new Error('AAC-audio coderen wordt niet ondersteund op deze computer.');
+    let audioFailure = null;
+    const encoder = new AudioEncoder({
+      output: (chunk, metadata) => muxer.addAudioChunk(chunk, metadata),
+      error: error => { audioFailure = error; console.error('AAC audio encoder error:', error); }
+    });
+    encoder.configure(support.config || config);
+    const left = audioBuffer.getChannelData(0);
+    const right = audioBuffer.numberOfChannels > 1 ? audioBuffer.getChannelData(1) : left;
+    const chunkFrames = 1024;
+    for (let offset = 0; offset < left.length; offset += chunkFrames) {
+      if (audioFailure) throw audioFailure;
+      while (encoder.encodeQueueSize > 8) {
+        await new Promise(resolve => setTimeout(resolve, 5));
+        if (audioFailure) throw audioFailure;
+      }
+      const count = Math.min(chunkFrames, left.length - offset);
+      const planar = new Float32Array(count * channels);
+      planar.set(left.subarray(offset, offset + count), 0);
+      planar.set(right.subarray(offset, offset + count), count);
+      const data = new AudioData({
+        format: 'f32-planar', sampleRate, numberOfFrames: count,
+        numberOfChannels: channels, timestamp: Math.round(offset / sampleRate * 1000000),
+        data: planar
+      });
+      try { encoder.encode(data); } finally { data.close(); }
+    }
+    await encoder.flush();
+    if (audioFailure) throw audioFailure;
+    encoder.close();
+  }
+
+  // MP4 export follows the normal recording flow: fresh game start,
+  // automatic drops, and stop four seconds after the first Level 8 appears.
+  const exportMp4Button = $('btnExportMp4');
+  const mp4ExportStatus = $('mp4ExportStatus');
+  exportMp4Button.addEventListener('click', async () => {
+    if (isFrameExporting || (mediaRecorder && mediaRecorder.state === 'recording')) return;
+    if (!('VideoEncoder' in window) || !('VideoFrame' in window)) {
+      mp4ExportStatus.textContent = 'MP4-export wordt niet ondersteund in deze browser. Gebruik een recente Chrome- of Edge-versie.';
+      return;
+    }
+
+    const previousPaused = S.paused;
+    const previousAuto = S.auto;
+    const liveGameSnapshot = captureLiveGameState();
+    const fps = 30;
+    const sampleRate = 48000;
+    const outroFrames = fps * 4;
+    const maxFrames = fps * 10 * 60; // safety limit: 10 minutes if Level 8 is never reached
+    let frameCount = 0;
+    let outroStartFrame = -1;
+    let outroReason = '';
+    let endFrameExclusive = null;
+    let encoder = null;
+    let soundEnabled = false;
+    exportMp4Button.disabled = true;
+    isFrameExporting = true;
+    exportJarFull = false;
+    S.paused = true;
+    S.auto = true;
+    $('auto').checked = true;
+    resetGame(); // MP4 always starts at the beginning, just like Start Recording.
+    exportSoundEvents = [];
+    exportActiveSoundTier = -1;
+    exportActiveSoundEndTime = 0;
+    exportStartSimT = simT;
+    exportTimelineSeconds = 0;
+    mp4ExportStatus.textContent = 'Levelgeluiden voorbereiden… De opname start vanaf het begin.';
+
+    try {
+      soundEnabled = await preloadExportSounds();
+      const { Muxer, ArrayBufferTarget } = await import('https://cdn.jsdelivr.net/npm/mp4-muxer@5.2.2/+esm');
+      const target = new ArrayBufferTarget();
+      const muxer = new Muxer({
+        target,
+        video: { codec: 'avc', width: 1080, height: 1920 },
+        ...(soundEnabled ? { audio: { codec: 'aac', sampleRate, numberOfChannels: 2 } } : {}),
+        fastStart: 'in-memory'
+      });
+      let encoderFailure = null;
+      const encoderConfig = { codec: 'avc1.420028', width: 1080, height: 1920, bitrate: 12000000, framerate: fps, latencyMode: 'quality' };
+      const support = await VideoEncoder.isConfigSupported(encoderConfig);
+      if (!support.supported) throw new Error('Deze browser of computer ondersteunt de vereiste H.264 MP4-encoder niet. Probeer de nieuwste Chrome of Edge.');
+      encoder = new VideoEncoder({
+        output: (chunk, metadata) => {
+          try { muxer.addVideoChunk(chunk, metadata); }
+          catch (error) { encoderFailure = error; console.error('MP4 muxer video error:', error); }
+        },
+        error: error => {
+          encoderFailure = error;
+          console.error('MP4 encoder error:', error);
+        }
+      });
+      encoder.configure(support.config || encoderConfig);
+
+      const frameDurationUs = Math.round(1000000 / fps);
+      let simulationStepAccumulator = 0;
+      for (let i = 0; i < maxFrames && (endFrameExclusive === null || i < endFrameExclusive); i++) {
+        if (encoderFailure) throw encoderFailure;
+        if (encoder.state !== 'configured') throw new Error('De MP4-encoder is onverwacht gestopt. Probeer Chrome of Edge opnieuw te starten.');
+        while (encoder.encodeQueueSize > 4) {
+          await new Promise(resolve => setTimeout(resolve, 10));
+          if (encoderFailure) throw encoderFailure;
+          if (encoder.state !== 'configured') throw new Error('De MP4-encoder is onverwacht afgesloten.');
+        }
+
+        // Match the normal game's selected simulation speed at a fixed 30 FPS output.
+        exportTimelineSeconds = i / fps;
+        simulationStepAccumulator += 2 * S.speed;
+        while (simulationStepAccumulator >= 1) {
+          step();
+          simulationStepAccumulator -= 1;
+        }
+
+        // Stop four seconds after whichever happens first: Level 8 appears,
+        // or the existing full-jar detector reports sustained blockage at the top.
+        if (outroStartFrame < 0) {
+          if (gameItems().some(body => body.tier === LAST)) {
+            outroStartFrame = i;
+            outroReason = 'level 8';
+          } else if (exportJarFull) {
+            outroStartFrame = i;
+            outroReason = 'de vaas vol is';
+          }
+          if (outroStartFrame >= 0) endFrameExclusive = outroStartFrame + outroFrames;
+        }
+
+        render(i * 1000 / fps);
+        if (encoderFailure || encoder.state !== 'configured') {
+          throw new Error('De H.264-encoder is tijdens het renderen gestopt: ' + (encoderFailure && encoderFailure.message ? encoderFailure.message : 'codec gesloten'));
+        }
+        const frame = new VideoFrame(cv, { timestamp: i * frameDurationUs, duration: frameDurationUs });
+        try {
+          if (encoderFailure || encoder.state !== 'configured') {
+            throw new Error('De H.264-encoder werd gesloten voordat frame ' + (i + 1) + ' kon worden toegevoegd.');
+          }
+          encoder.encode(frame, { keyFrame: i % (fps * 2) === 0 });
+        } catch (encodeError) {
+          if (encoderFailure) throw new Error('De H.264-encoder is onverwacht afgesloten: ' + (encoderFailure.message || encoderFailure));
+          throw new Error('Frame ' + (i + 1) + ' kon niet naar MP4 worden gecodeerd: ' + encodeError.message);
+        } finally { frame.close(); }
+        frameCount++;
+
+        if (i % 30 === 0) {
+          const elapsed = (i / fps).toFixed(1);
+          const outroText = outroStartFrame >= 0
+            ? ' · Outro (' + outroReason + ')! Nog ' + Math.max(0, (endFrameExclusive - i) / fps).toFixed(1) + ' sec'
+            : ' · Wachten op level 8 of volle vaas';
+          mp4ExportStatus.textContent = 'MP4 renderen… ' + elapsed + ' sec' + outroText + ' · 1080p / 30 FPS';
+          await new Promise(resolve => setTimeout(resolve, 0));
+        }
+      }
+
+      if (outroStartFrame < 0) throw new Error('Level 8 werd niet bereikt en de vaas raakte niet vol binnen 10 minuten. Er is daarom geen MP4 gemaakt.');
+      const durationSeconds = frameCount / fps;
+      if (encoderFailure) throw new Error('De H.264-encoder is gestopt: ' + (encoderFailure.message || encoderFailure));
+      if (encoder.state !== 'configured') throw new Error('De H.264-encoder was gesloten voordat alle frames verwerkt waren.');
+      await encoder.flush();
+      if (encoderFailure) throw new Error('De H.264-encoder is gestopt tijdens het afronden: ' + (encoderFailure.message || encoderFailure));
+      encoder.close();
+      encoder = null;
+
+      if (soundEnabled && exportSoundEvents.length) {
+        mp4ExportStatus.textContent = 'Geluid synchroniseren…';
+        const audioBuffer = await renderExportAudio(durationSeconds, sampleRate);
+        await encodeExportAudio(audioBuffer, muxer, durationSeconds);
+      }
+
+      muxer.finalize();
+      const mp4Blob = new Blob([target.buffer], { type: 'video/mp4' });
+      const url = URL.createObjectURL(mp4Blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = 'game-merge-' + new Date().toISOString().replace(/[:.]/g, '-') + '.mp4';
+      document.body.appendChild(a); a.click(); a.remove();
+      setTimeout(() => URL.revokeObjectURL(url), 60000);
+      mp4ExportStatus.textContent = 'MP4 klaar! Start vanaf het begin en eindigt 4 seconden nadat ' + outroReason + ' (' + Math.round(durationSeconds) + ' sec). ' + (soundEnabled ? 'Levelgeluiden zijn meegenomen.' : 'Er zijn geen levelgeluiden ingesteld.');
+    } catch (error) {
+      console.error('MP4 export failed:', error);
+      mp4ExportStatus.textContent = 'MP4-export mislukt: ' + (error && error.message ? error.message : 'onbekende fout');
+    } finally {
+      if (encoder) { try { encoder.close(); } catch (_) {} }
+      isFrameExporting = false;
+      exportJarFull = false;
+      exportSoundEvents = [];
+      exportActiveSoundTier = -1;
+      exportActiveSoundEndTime = 0;
+      exportTimelineSeconds = 0;
+      restoreLiveGameState(liveGameSnapshot);
+      S.auto = previousAuto;
+      $('auto').checked = previousAuto;
+      S.paused = previousPaused;
+      if (typeof btnPlay !== 'undefined') btnPlay.textContent = previousPaused ? 'Resume' : 'Pause';
+      updateUI();
+      exportMp4Button.disabled = false;
+    }
+  });
+
+  loadRecording();
+
+  $('auto').addEventListener('change', e => { S.auto = e.target.checked; });
+  $('autoReset').addEventListener('change', e => { S.autoReset = e.target.checked; });
+
+  const btnPlay = $('btnPlay');
+  function setPaused(p) { S.paused = p; btnPlay.textContent = p ? 'Resume' : 'Pause'; }
+  btnPlay.addEventListener('click', () => setPaused(!S.paused));
+  const doDrop = x => dropItem(S.manTier, x === undefined ? CX : x);
+  // $('btnDrop').addEventListener('click', () => doDrop());
+  $('btnReset').addEventListener('click', resetGame);
+  $('btnShake').addEventListener('click', () => {
+  gameItems().forEach(b => Body.setVelocity(b, {
+    x: b.velocity.x + (Math.random() - 0.5) * 4,
+    y: b.velocity.y - 2 - Math.random() * 3
+  }));
+});
+
+  function toWorldX(e) { const r = cv.getBoundingClientRect(); return (e.clientX - r.left) / r.width * W; }
+  cv.addEventListener('pointermove', e => { dropX = toWorldX(e); pointerIn = true; });
+  cv.addEventListener('pointerleave', () => { pointerIn = false; });
+  // Manual dropping is disabled
+// cv.addEventListener('pointerdown', e => { dropX = toWorldX(e); doDrop(dropX); });
+
+  window.addEventListener('keydown', e => {
+    const tag = e.target.tagName;
+    if (tag === 'INPUT' || tag === 'SELECT' || tag === 'BUTTON' || tag === 'TEXTAREA') return;
+    // if (e.code === 'Space') { e.preventDefault(); doDrop(dropX); }
+    else if (e.key === 'p' || e.key === 'P') setPaused(!S.paused);
+    else if (e.key === 'r' || e.key === 'R') resetGame();
+  });
+
+
+  let lastUI = 0;
+  function updateUI() {
+    const counts = new Array(TIERS.length).fill(0);
+    gameItems().forEach(b => counts[b.tier]++);
+    $('count').textContent = counts.reduce((a, b) => a + b, 0);
+    $('score').textContent = stats.score.toLocaleString('en-US');
+    $('merges').textContent = stats.merges;
+    $('best').textContent = stats.best >= 0 ? TIERS[stats.best].name : '-';
+    const sec = Math.floor(simT / 1000);
+    $('time').textContent = Math.floor(sec / 60) + ':' + String(sec % 60).padStart(2, '0');
+  }
+
+  // ---------- Start ----------
+  for (let i = 0; i < 420; i++) step();   // warm up the simulation so the jar is filled immediately
+
+  let last = performance.now(), acc = 0;
+  function frame(now) {
+    const dt = Math.min(50, now - last); last = now;
+    if (isFrameExporting) { requestAnimationFrame(frame); return; }
+    if (!S.paused) {
+      acc += dt * S.speed;
+      let n = 0;
+      while (acc >= STEP && n < 6) { step(); acc -= STEP; n++; }
+      if (n === 6) acc = 0;
+    }
+    render(now);
+    if (now - lastUI > 150) { updateUI(); lastUI = now; }
+    requestAnimationFrame(frame);
+  }
+  updateUI();
+  requestAnimationFrame(frame);
+})();
+</script>
+
+</body></html>
